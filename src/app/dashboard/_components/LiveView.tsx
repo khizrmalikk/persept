@@ -46,6 +46,14 @@ type Cursor = {
 };
 type Highlight = { x: number; y: number; w: number; h: number } | null;
 
+// one reply can produce a show + a ui + a plan event ~300ms apart, so they are
+// drained from a FIFO queue one at a time (oldest first) rather than racing a
+// single run slot — otherwise all but the first would be dropped.
+type QueueItem =
+  | { kind: "plan"; id: number; data: OSPlan }
+  | { kind: "show"; id: number; data: OSShow }
+  | { kind: "ui"; id: number; data: OSUi };
+
 type LiveApi = {
   run: LiveRun | null;
   cursor: Cursor;
@@ -87,6 +95,14 @@ function surfaceFor(step: OSPlanStep): { win: string | null; needle: string } {
       return { win: null, needle: step.label };
   }
 }
+
+// the tab within a window that renders a given show `what`, so a bare `show`
+// lands on the right row even when no `ui` step opened that tab first (e.g. a
+// campaign card only exists under marketing's "campaigns" tab). Omitted `what`s
+// use the window's default tab (prospects/approvals/etc. render there already).
+const SHOW_TAB: Record<string, string> = {
+  campaign: "campaigns",
+};
 
 const SURFACE_PC: Record<string, string> = {
   __monitor__: '[data-pc="sysmon"]',
@@ -182,6 +198,11 @@ export function LiveProvider({
   const cursorRef = useRef(cursor);
   cursorRef.current = cursor;
   const ctxRef = useRef<{ dead: boolean }>({ dead: true });
+  // the drain queue + a flag so only one event replays at a time, and the poll
+  // cursor (last event id handed to the client, so each poll asks for newer only)
+  const queueRef = useRef<QueueItem[]>([]);
+  const runningRef = useRef(false);
+  const afterRef = useRef(0);
   const seenRef = useRef<Set<number>>(new Set());
   const seenShowsRef = useRef<Set<number>>(new Set());
   const seenUisRef = useRef<Set<number>>(new Set());
@@ -204,7 +225,131 @@ export function LiveProvider({
     if (saved === "0") setShowWorkingState(false);
   }, []);
 
+  // drain the queue one event at a time (oldest first). Each replay sets its own
+  // ctx; when it finishes we pump the next. Stale events (e.g. on first load) and
+  // empty plans/uis are skipped without burning a run slot.
+  async function pump() {
+    if (runningRef.current || !showRef.current) return;
+    const item = queueRef.current.shift();
+    if (!item) return;
+    const t = Date.parse(item.data.ts);
+    const stale = !Number.isNaN(t) && Date.now() - t > 90_000;
+    const empty =
+      (item.kind === "plan" || item.kind === "ui") &&
+      item.data.steps.length === 0;
+    if (stale || empty) {
+      void pump();
+      return;
+    }
+    runningRef.current = true;
+    const ctx = { dead: false };
+    ctxRef.current = ctx;
+    try {
+      if (item.kind === "plan") await replay(item.data, ctx);
+      else if (item.kind === "show") await replayShow(item.data, ctx);
+      else await replayUi(item.data, ctx);
+    } finally {
+      runningRef.current = false;
+      void pump();
+    }
+  }
+
+  // add newly-arrived events to the queue (deduped), oldest first, then pump.
+  function enqueue(ps: OSPlan[], ss: OSShow[], us: OSUi[]) {
+    const items: QueueItem[] = [];
+    for (const p of ps)
+      if (!seenRef.current.has(p.eventId)) {
+        seenRef.current.add(p.eventId);
+        items.push({ kind: "plan", id: p.eventId, data: p });
+      }
+    for (const s of ss)
+      if (!seenShowsRef.current.has(s.eventId)) {
+        seenShowsRef.current.add(s.eventId);
+        items.push({ kind: "show", id: s.eventId, data: s });
+      }
+    for (const u of us)
+      if (!seenUisRef.current.has(u.eventId)) {
+        seenUisRef.current.add(u.eventId);
+        items.push({ kind: "ui", id: u.eventId, data: u });
+      }
+    if (!items.length) return;
+    items.sort((a, b) => a.id - b.id);
+    queueRef.current.push(...items);
+    void pump();
+  }
+
+  // fast lane: poll /api/os/live?after=<cursor> so a replay starts within ~1.5s
+  // of the bridge writing the event, instead of waiting on the 5s tick + the
+  // 17-loader page refresh. The bridge's own gap between the reply and its
+  // show/plan rows is only ~300ms, so the remaining latency is poll interval +
+  // function cold start, not the bridge. Polling STOPS entirely while the tab is
+  // hidden or below the desktop breakpoint (an idle/background tab must cost no
+  // Vercel invocations), and resumes with an immediate fetch on return. The
+  // proper zero-poll fix later is an SSE stream off the bridge (as /call already
+  // does), proxied through this route — not worth it tonight.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: seeds from the mount props once; refs own everything after
+  useEffect(() => {
+    // seed the cursor past what the server already rendered, then give any
+    // just-happened event in that first render a chance to play (freshness-gated
+    // inside pump) so a reload mid-action still shows it.
+    const ids = [
+      ...plans.map((p) => p.eventId),
+      ...shows.map((s) => s.eventId),
+      ...uis.map((u) => u.eventId),
+    ];
+    afterRef.current = ids.length ? Math.max(...ids) : 0;
+    enqueue(plans, shows, uis);
+
+    let timer: number | undefined;
+    const active = () =>
+      !document.hidden && window.matchMedia("(min-width: 1280px)").matches;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/os/live?after=${afterRef.current}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const next = (await res.json()) as {
+          plans: OSPlan[];
+          shows: OSShow[];
+          uis: OSUi[];
+          lastId: number;
+        };
+        if (typeof next.lastId === "number" && next.lastId > afterRef.current)
+          afterRef.current = next.lastId;
+        enqueue(next.plans ?? [], next.shows ?? [], next.uis ?? []);
+      } catch {
+        /* offline / transient — try again next tick */
+      }
+    };
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (!active()) return; // hidden or mobile → stop polling, zero cost
+      timer = window.setTimeout(async () => {
+        await poll();
+        schedule();
+      }, 1500);
+    };
+    const onWake = () => {
+      if (active()) void poll(); // immediate catch-up on return to the tab
+      schedule();
+    };
+    schedule();
+    const mq = window.matchMedia("(min-width: 1280px)");
+    document.addEventListener("visibilitychange", onWake);
+    mq.addEventListener("change", onWake);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onWake);
+      mq.removeEventListener("change", onWake);
+    };
+  }, []);
+
   const stop = useCallback((quiet: boolean) => {
+    // the owner took over — drop the on-screen replay AND anything still queued
+    // (Percy's work already happened on the bridge; we just stop mirroring it).
+    queueRef.current = [];
+    runningRef.current = false;
     ctxRef.current.dead = true;
     setCursor((c) => ({ ...c, vis: false, carry: null }));
     setHighlight(null);
@@ -244,61 +389,9 @@ export function LiveProvider({
     };
   }, [stop]);
 
-  // watch for a fresh plan and replay it (newest first; only recent, unseen ones
-  // with steps — so old plans don't replay on load).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the engine reads os/cursor via refs; re-run only when a new plan arrives
-  useEffect(() => {
-    if (!showRef.current) return;
-    if (!ctxRef.current.dead) return; // one plan at a time
-    const now = Date.now();
-    const fresh = plans.find((p) => {
-      if (seenRef.current.has(p.eventId) || p.steps.length === 0) return false;
-      const t = Date.parse(p.ts);
-      return Number.isNaN(t) || now - t < 90_000;
-    });
-    if (!fresh) return;
-    seenRef.current.add(fresh.eventId);
-    const ctx = { dead: false };
-    ctxRef.current = ctx;
-    void replay(fresh, ctx);
-  }, [plans]);
-
-  // watch for a fresh `show` (Percy opening a specific row) and replay it
-  // biome-ignore lint/correctness/useExhaustiveDependencies: engine reads refs; re-run only when a new show arrives
-  useEffect(() => {
-    if (!showRef.current) return;
-    if (!ctxRef.current.dead) return;
-    const now = Date.now();
-    const fresh = shows.find((s) => {
-      if (seenShowsRef.current.has(s.eventId)) return false;
-      const t = Date.parse(s.ts);
-      return Number.isNaN(t) || now - t < 90_000;
-    });
-    if (!fresh) return;
-    seenShowsRef.current.add(fresh.eventId);
-    const ctx = { dead: false };
-    ctxRef.current = ctx;
-    void replayShow(fresh, ctx);
-  }, [shows]);
-
-  // watch for a fresh `ui` script (Percy driving the screen) and execute it
-  // biome-ignore lint/correctness/useExhaustiveDependencies: engine reads refs; re-run only when a new ui arrives
-  useEffect(() => {
-    if (!showRef.current) return;
-    if (!ctxRef.current.dead) return;
-    const now = Date.now();
-    const fresh = uis.find((u) => {
-      if (seenUisRef.current.has(u.eventId) || u.steps.length === 0)
-        return false;
-      const t = Date.parse(u.ts);
-      return Number.isNaN(t) || now - t < 90_000;
-    });
-    if (!fresh) return;
-    seenUisRef.current.add(fresh.eventId);
-    const ctx = { dead: false };
-    ctxRef.current = ctx;
-    void replayUi(fresh, ctx);
-  }, [uis]);
+  // plan / show / ui events are drained from queueRef by pump() (see the fast
+  // lane above) — one at a time, oldest first — so a reply's show+ui+plan all
+  // play instead of racing a single slot.
 
   // a sessions_send is not a block and produces no step; instead, when a worker
   // for another agent appears right after a plan, Percy's cursor carries the task
@@ -311,7 +404,8 @@ export function LiveProvider({
       for (const w of workers) seenWorkersRef.current.add(w.id);
       return;
     }
-    if (!showRef.current || !ctxRef.current.dead) return;
+    if (!showRef.current || runningRef.current || queueRef.current.length)
+      return;
     // don't yank the owner out of an open window — carry only plays on the
     // desktop. Left unseen so it can still play if they return within 30s.
     if (osRef.current.win) return;
@@ -326,6 +420,7 @@ export function LiveProvider({
     seenWorkersRef.current.add(fresh.id);
     const ctx = { dead: false };
     ctxRef.current = ctx;
+    runningRef.current = true; // hold the slot so a poll event waits behind it
     void carry(fresh, ctx);
   }, [workers]);
 
@@ -515,7 +610,10 @@ export function LiveProvider({
       if (show.window === "system") osRef.current.openMonitor();
       else if (show.what === "agent" && show.id)
         osRef.current.openAgent(show.id as AgentKey);
-      else if (show.window) osRef.current.open(show.window as WindowKey);
+      else if (show.window) {
+        const tab = SHOW_TAB[show.what];
+        osRef.current.open(show.window as WindowKey, tab ? { tab } : undefined);
+      }
       await wait(520);
 
       if (!show.resolved) {
@@ -745,6 +843,9 @@ export function LiveProvider({
       ctx.dead = true;
     } catch {
       ctx.dead = true;
+    } finally {
+      runningRef.current = false;
+      void pump(); // let any event that queued during the carry play now
     }
   }
 

@@ -251,3 +251,76 @@ export async function loadUis(limit = 5): Promise<OSUi[]> {
     return [];
   }
 }
+
+// The live view's fast lane. One reply can produce a show, a ui AND a plan row
+// within ~300ms of each other, so a single poll must return EVERY plan/show/ui
+// event newer than the caller's cursor — not just the newest few — oldest first
+// (the order the client replays them in), capped so a cold tab can't pull the
+// whole history. Returns `{ plans, shows, uis }` + the max event id seen so the
+// client can advance its cursor even when a batch is all one kind.
+export async function loadLiveSince(
+  afterId: number,
+  cap = 50,
+): Promise<{ plans: OSPlan[]; shows: OSShow[]; uis: OSUi[]; lastId: number }> {
+  try {
+    const db = supabaseAdmin();
+    const { data } = await db
+      .from("events")
+      .select("id, kind, ts, payload")
+      .in("kind", ["plan", "show", "ui"])
+      .eq("agent_id", "percy")
+      .gt("id", afterId)
+      .order("id", { ascending: true })
+      .limit(cap);
+    const rows = (data as (EventRow & { kind: string })[] | null) ?? [];
+    const plans: OSPlan[] = [];
+    const shows: OSShow[] = [];
+    const uis: OSUi[] = [];
+    let lastId = afterId;
+    for (const r of rows) {
+      if (r.id > lastId) lastId = r.id;
+      const p = (r.payload ?? {}) as Record<string, unknown>;
+      const ts = (r.ts ?? "").trim();
+      if (r.kind === "plan") {
+        const steps = Array.isArray(p.steps)
+          ? (p.steps.map(normalizeStep).filter(Boolean) as OSPlanStep[])
+          : [];
+        plans.push({
+          eventId: r.id,
+          messageEventId: Number(p.message_event_id ?? 0),
+          sessionKey: String(p.sessionKey ?? ""),
+          say: String(p.say ?? ""),
+          steps,
+          ts,
+        });
+      } else if (r.kind === "show") {
+        const what = String(p.what ?? "");
+        shows.push({
+          eventId: r.id,
+          what: (SHOW_WHATS.includes(what as OSShowWhat)
+            ? what
+            : "window") as OSShowWhat,
+          ref: String(p.ref ?? ""),
+          id: p.id != null ? String(p.id) : null,
+          window: String(p.window ?? ""),
+          resolved: p.resolved !== false,
+          messageEventId: Number(p.message_event_id ?? 0),
+          ts,
+        });
+      } else {
+        const steps = Array.isArray(p.steps)
+          ? (p.steps.map(normalizeUiStep).filter(Boolean) as OSUiStep[])
+          : [];
+        uis.push({
+          eventId: r.id,
+          messageEventId: Number(p.message_event_id ?? 0),
+          steps,
+          ts,
+        });
+      }
+    }
+    return { plans, shows, uis, lastId };
+  } catch {
+    return { plans: [], shows: [], uis: [], lastId: afterId };
+  }
+}
