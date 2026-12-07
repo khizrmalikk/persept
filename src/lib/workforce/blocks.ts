@@ -33,7 +33,13 @@ export type BlockType =
   | "PLAN"
   | "MOVER"
   | "TASK"
-  | "RUN";
+  | "RUN"
+  // day48: Percy's live-view blocks. Parsed only so transcript hygiene pulls them
+  // out of the bubble into "show blocks"; the actual choreography runs off the
+  // `ui`/`show` events, not these.
+  | "UI"
+  | "SHOW"
+  | "OPS";
 
 // a live status pill, filled in server-side by block-status.ts where a table knows.
 export type BlockStatus = {
@@ -249,6 +255,22 @@ const SPECS: Spec[] = [
     },
     keys: [], // body → body (handled specially)
   },
+  // day48 live-view blocks. `do:` repeats in UI/OPS — parseFields joins them.
+  {
+    type: "UI",
+    match: (l) => (/^UI\s*$/.test(l) ? { op: "" } : null),
+    keys: ["do"],
+  },
+  {
+    type: "SHOW",
+    match: (l) => (/^SHOW\s*$/.test(l) ? { op: "" } : null),
+    keys: ["what", "ref", "id", "window"],
+  },
+  {
+    type: "OPS",
+    match: (l) => (/^OPS\s*$/.test(l) ? { op: "" } : null),
+    keys: ["do", "why"],
+  },
 ];
 
 // ── system lines (muted chips, not bubbles, not blocks) ───────────────────────
@@ -346,6 +368,14 @@ export function parseBlocks(text: string): ParseResult {
     let i = 0;
     while (i < lines.length) {
       const line = lines[i];
+      // a bare `---` rule separates the spoken part from the block section — drop
+      // it so it never shows as a stray line in the bubble (the blocks that
+      // follow are pulled out below).
+      if (/^\s*-{3,}\s*$/.test(line)) {
+        flush();
+        i++;
+        continue;
+      }
       if (isSystem(line)) {
         flush();
         parts.push({ kind: "system", text: line.trim() });
@@ -441,6 +471,15 @@ export function blockMeta(p: BlockPart): {
       return { target: null, title: f.title || `task ${f.id || ""}`.trim() };
     case "RUN":
       return { target: "fixer", title: f.title || `fix ${f.id || ""}`.trim() };
+    case "UI":
+      return { target: "percy", title: "on your screen" };
+    case "SHOW":
+      return { target: "percy", title: f.ref ? `show · ${f.ref}` : "show" };
+    case "OPS":
+      return {
+        target: "percy",
+        title: f.do ? `ops · ${firstLine(f.do)}` : "ops",
+      };
     default:
       return { target: null, title: String((p as BlockPart).type ?? "") };
   }

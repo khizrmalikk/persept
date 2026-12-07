@@ -1,0 +1,103 @@
+/* Holiday-homes landing (v14). Reuses all of landing12.css — the root element
+ * carries both `.pl12` (so every v12 rule applies) and `.pl14`. This file holds
+ * only what v14 changes: the pricing block is two cards, not three tiers. */
+
+/* two pricing cards, centred, a touch narrower than the full 3-up grid */
+.pl14 .tier-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 860px;
+  margin-inline: auto;
+}
+@media (max-width: 559px) {
+  .pl14 .tier-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* "Alongside your PMS" (#stack) — two cards borrowing the pricing card look:
+ * a plain card (#151515) and an accent-bordered card, each a titled list. */
+.pl14 .stack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+@media (max-width: 699px) {
+  .pl14 .stack-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.pl14 .stack-card {
+  border-radius: 20px;
+  padding: clamp(24px, 3vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  background: #151515;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.pl14 .stack-card.accent {
+  background: none;
+  border: 1.5px solid var(--acc);
+}
+.pl14 .stack-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pl14 .stack-head h3 {
+  margin: 0;
+  font-family: var(--font-outfit), "Outfit", sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.pl14 .stack-tag {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pl14 .stack-tag.acc {
+  color: var(--acc);
+}
+/* accent second line on the #stack h2 (its header is a .work-head, which does
+ * not carry the proof/start .acc colour rule) */
+.pl14 .work-head h2 .acc {
+  color: var(--acc);
+}
+.pl14 .stack-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.pl14 .stack-card li {
+  padding: 14px 0;
+  font-size: 17px;
+  line-height: 1.4;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.pl14 .stack-close {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #a4a39d;
+}
+
+/* footer socials: brand-colour each link on hover/focus (LinkedIn blue,
+ * WhatsApp green) */
+.pl14 .foot-col.socials a {
+  transition: color 0.2s ease;
+}
+.pl14 .foot-col.socials .soc-linkedin:hover,
+.pl14 .foot-col.socials .soc-linkedin:focus-visible {
+  color: #0a66c2;
+}
+.pl14 .foot-col.socials .soc-whatsapp:hover,
+.pl14 .foot-col.socials .soc-whatsapp:focus-visible {
+  color: #25d366;
+}

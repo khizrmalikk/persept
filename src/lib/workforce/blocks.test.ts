@@ -218,3 +218,63 @@ test("never throws on malformed, empty or odd input", () => {
     });
   }
 });
+
+// ── day48 live-view blocks: UI / SHOW / OPS pulled out of the bubble ──────────
+
+const CAMPAIGN_REPLY = [
+  "Opening the Campaigns tab and highlighting Holiday Homes Dubai.",
+  "",
+  "UI",
+  "do: open marketing.campaigns",
+  "do: wait 500",
+  "",
+  "SHOW",
+  "what: campaign",
+  "ref: Holiday Homes Dubai",
+].join("\n");
+
+test("UI/SHOW blocks are parsed out, leaving only the spoken text", () => {
+  const r = parseBlocks(CAMPAIGN_REPLY);
+  const text = r.parts
+    .filter((p) => p.kind === "text")
+    .map((p) => (p as { text: string }).text)
+    .join("\n");
+  // the spoken line stays; the block headers/bodies never remain in the bubble
+  assert.ok(text.startsWith("Opening the Campaigns tab"));
+  assert.ok(!text.includes("UI"));
+  assert.ok(!text.includes("SHOW"));
+  assert.ok(!text.includes("do: open marketing.campaigns"));
+
+  const bs = blocks(CAMPAIGN_REPLY);
+  assert.deepEqual(
+    bs.map((b) => b.type),
+    ["UI", "SHOW"],
+  );
+  // repeated `do:` on the UI block is joined, not dropped
+  assert.equal(bs[0].fields.do, "open marketing.campaigns\nwait 500");
+  assert.equal(bs[1].fields.what, "campaign");
+  assert.equal(bs[1].fields.ref, "Holiday Homes Dubai");
+  assert.equal(blockMeta(bs[1]).title, "show · Holiday Homes Dubai");
+});
+
+test("an OPS block parses and a bare --- rule is dropped from the bubble", () => {
+  const src = [
+    "restarting the bridge now.",
+    "---",
+    "OPS",
+    "do: restart bridge",
+    "why: owner asked",
+  ].join("\n");
+  const r = parseBlocks(src);
+  const text = r.parts
+    .filter((p) => p.kind === "text")
+    .map((p) => (p as { text: string }).text)
+    .join("\n");
+  assert.equal(text.trim(), "restarting the bridge now.");
+  assert.ok(!text.includes("---"));
+  const bs = blocks(src);
+  assert.equal(bs.length, 1);
+  assert.equal(bs[0].type, "OPS");
+  assert.equal(bs[0].fields.do, "restart bridge");
+  assert.equal(bs[0].fields.why, "owner asked");
+});

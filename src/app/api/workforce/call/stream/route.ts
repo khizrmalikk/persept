@@ -98,11 +98,37 @@ export async function GET(req: NextRequest) {
     return new NextResponse(null, { status: upstream.status || 502 });
   }
 
-  return new NextResponse(upstream.body, {
+  // Pump the upstream SSE through chunk-by-chunk instead of returning the piped
+  // body directly: that was letting the response buffer, so the EventSource
+  // stayed open (200, no error) but Percy's deltas never reached the browser —
+  // the call connected yet stayed silent with no captions. Pulling each chunk
+  // ourselves forces every event to flush as it arrives. `no-transform` +
+  // `x-accel-buffering: no` tell Next / any proxy not to buffer or compress it.
+  const reader = upstream.body.getReader();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(value);
+      } catch {
+        controller.close(); // upstream dropped / client disconnected
+      }
+    },
+    cancel() {
+      void reader.cancel().catch(() => {});
+    },
+  });
+
+  return new NextResponse(stream, {
     status: 200,
     headers: {
       "content-type": "text/event-stream",
-      "cache-control": "no-cache",
+      "cache-control": "no-cache, no-transform",
+      "x-accel-buffering": "no",
       connection: "keep-alive",
     },
   });
