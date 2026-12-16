@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { Markdown } from "./Markdown";
 import { PerseptMark } from "@/components/ui/logo";
 import {
   getProposalByToken,
   PUBLIC_STATUSES,
   recordProposalView,
 } from "@/lib/workforce/proposals";
+import { Markdown } from "./Markdown";
 import "./proposal.css";
 
 // Public, read-only proposal for prospects — OUTSIDE the dashboard layout and auth
