@@ -1,100 +1,170 @@
-import { Desktop } from "./_components/Desktop";
-import { OSMobile } from "./_components/OSMobile";
-import { loadAgentExtras } from "./_data/agentpage";
-import { loadAgents, loadVps, loadWorkers } from "./_data/agents";
-import { loadApprovals } from "./_data/approvals";
-import { loadCommand } from "./_data/command";
-import { loadDesktop } from "./_data/desktop";
-import { loadDev } from "./_data/dev";
-import { loadFrontDesk } from "./_data/frontdesk";
-import { loadKnowledge } from "./_data/knowledge";
-import { loadMarketing } from "./_data/marketing";
-import { loadOps } from "./_data/ops";
-import { loadPlans, loadShows, loadUis } from "./_data/plans";
-import { loadThreads } from "./_data/threads";
-import { loadWarRoom } from "./_data/warroom";
+import { Markdown } from "@/components/ui/Markdown";
+import { shortDate, todayInDubai } from "@/lib/percy/dates";
+import { getFile, getTree, percyConfigured } from "@/lib/percy/github";
+import {
+  findSection,
+  type ParsedTasks,
+  parseTasks,
+  sectionTasks,
+  type Task,
+} from "@/lib/percy/parse";
+import { Empty, NotConnected } from "./_components/States";
 
-// Rendered fresh on every request + on every router.refresh() from the tick, so
-// new events/approvals/etc. propagate to the client shell. Without this the page
-// can serve a cached render and the drawer never sees replies.
 export const dynamic = "force-dynamic";
-export const revalidate = 0;
-// supabase-js calls fetch() under the hood; Next caches GET fetches by default,
-// so without this every router.refresh() re-serves the SAME cached query result
-// (the drawer never saw new events). Force every fetch in this tree to re-run.
-export const fetchCache = "force-no-store";
 
-// The Persept OS desktop. Server component: loads live-ish data and hands it to
-// the client shell. One window at a time is mounted inside <Desktop/>.
-export default async function OSPage() {
-  const [
-    { agents, working },
-    vps,
-    { approvals, recentDecisions, manual, pending, inFlight },
-    frontdesk,
-    desktop,
-    marketing,
-    dev,
-    knowledge,
-    command,
-    warroom,
-    agentExtras,
-    threads,
-    ops,
-    plans,
-    shows,
-    uis,
-    workers,
-  ] = await Promise.all([
-    loadAgents(),
-    loadVps(),
-    loadApprovals(),
-    loadFrontDesk(),
-    loadDesktop(),
-    loadMarketing(),
-    loadDev(),
-    loadKnowledge(),
-    loadCommand(),
-    loadWarRoom(),
-    loadAgentExtras(),
-    loadThreads(),
-    loadOps(),
-    loadPlans(),
-    loadShows(),
-    loadUis(),
-    loadWorkers(),
+// Today: this morning's brief, Khizr's task lists, Percy's open tasks and the
+// latest diary entry — all read-only from the repo.
+
+// Latest "YYYY-MM-DD.md" path under a folder (lexical sort == chronological).
+function latestDated(paths: string[], folder: string): string | null {
+  const re = new RegExp(`^${folder}/(\\d{4}-\\d{2}-\\d{2})\\.md$`);
+  const dated = paths.filter((p) => re.test(p)).sort();
+  return dated.at(-1) ?? null;
+}
+
+function allOpenTasks(parsed: ParsedTasks): Task[] {
+  const all = [
+    ...sectionTasks({ heading: "", blocks: parsed.preamble }),
+    ...parsed.sections.flatMap((s) => sectionTasks(s)),
+  ];
+  return all.filter((t) => !t.done);
+}
+
+function dateOf(path: string | null): string | null {
+  return path?.match(/(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+}
+
+export default async function TodayPage() {
+  if (!percyConfigured()) {
+    return (
+      <NotConnected what="Today’s brief, your task lists and Percy’s diary" />
+    );
+  }
+
+  const today = todayInDubai();
+  const tree = await getTree();
+  const paths = tree.map((e) => e.path);
+
+  // Brief: today's if it exists, else the most recent, labelled with its date.
+  const todayBrief = `briefs/${today}.md`;
+  const briefPath = paths.includes(todayBrief)
+    ? todayBrief
+    : latestDated(paths, "briefs");
+  const briefDate = dateOf(briefPath);
+  const briefIsToday = briefDate === today;
+
+  // Latest diary entry (today's if present, else most recent).
+  const todayDiary = `diary/${today}.md`;
+  const diaryPath = paths.includes(todayDiary)
+    ? todayDiary
+    : latestDated(paths, "diary");
+  const diaryDate = dateOf(diaryPath);
+
+  const [briefMd, khizrMd, percyMd, diaryMd] = await Promise.all([
+    briefPath ? getFile(briefPath) : Promise.resolve(null),
+    getFile("tasks/khizr.md"),
+    getFile("tasks/percy.md"),
+    diaryPath ? getFile(diaryPath) : Promise.resolve(null),
   ]);
+
+  const khizr = parseTasks(khizrMd);
+  const needle = sectionTasks(findSection(khizr, "Needle movers"));
+  const waiting = sectionTasks(findSection(khizr, "Waiting on you"));
+  const admin = sectionTasks(findSection(khizr, "Admin"));
+  const percyOpen = allOpenTasks(parseTasks(percyMd));
+
   return (
-    <>
-      {/* wide screens: the full desktop (hidden < 1280px) */}
-      <div className="os-desktop">
-        <Desktop
-          agents={agents}
-          pending={pending}
-          working={working}
-          vps={vps}
-          approvals={approvals}
-          recentDecisions={recentDecisions}
-          manual={manual}
-          inFlight={inFlight}
-          frontdesk={frontdesk}
-          desktop={desktop}
-          marketing={marketing}
-          dev={dev}
-          knowledge={knowledge}
-          command={command}
-          warroom={warroom}
-          agentExtras={agentExtras}
-          threads={threads}
-          ops={ops}
-          plans={plans}
-          shows={shows}
-          uis={uis}
-          workers={workers}
-        />
+    <div className="percy-page percy-today">
+      <section className="percy-card">
+        <div className="percy-card-head">
+          <h2>Brief</h2>
+          {briefDate && (
+            <span className="percy-badge">
+              {briefIsToday ? "this morning" : shortDate(briefDate)}
+            </span>
+          )}
+        </div>
+        {briefMd ? (
+          <Markdown source={briefMd} className="percy-md" />
+        ) : (
+          <Empty line="No brief yet. Percy sends one each morning on Telegram and saves it to briefs/." />
+        )}
+      </section>
+
+      <section className="percy-card">
+        <div className="percy-card-head">
+          <h2>Your list</h2>
+        </div>
+        {needle.length || waiting.length || admin.length ? (
+          <div className="percy-lists">
+            <Checklist title="Needle movers" tasks={needle} />
+            <Checklist title="Waiting on you" tasks={waiting} />
+            <Checklist title="Admin" tasks={admin} />
+          </div>
+        ) : (
+          <Empty line="No tasks yet. Percy keeps your list in tasks/khizr.md." />
+        )}
+      </section>
+
+      <section className="percy-card">
+        <div className="percy-card-head">
+          <h2>Percy is working on</h2>
+        </div>
+        {percyOpen.length ? (
+          <Checklist tasks={percyOpen} />
+        ) : (
+          <Empty line="Nothing open. Percy’s own tasks live in tasks/percy.md." />
+        )}
+      </section>
+
+      <section className="percy-card">
+        <div className="percy-card-head">
+          <h2>Diary</h2>
+          {diaryDate && (
+            <span className="percy-badge">{shortDate(diaryDate)}</span>
+          )}
+        </div>
+        {diaryMd ? (
+          <Markdown source={diaryMd} className="percy-md" />
+        ) : (
+          <Empty line="No diary entry yet. Percy writes one at the end of each day to diary/." />
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Checklist({ title, tasks }: { title?: string; tasks: Task[] }) {
+  if (!tasks.length) {
+    return (
+      <div className="percy-list">
+        {title && <h3>{title}</h3>}
+        <p className="percy-list-empty">nothing here</p>
       </div>
-      {/* < 1280px: the mobile app (chat with Percy + approvals) */}
-      <OSMobile agents={agents} approvals={approvals} threads={threads} />
-    </>
+    );
+  }
+  return (
+    <div className="percy-list">
+      {title && <h3>{title}</h3>}
+      <ul className="percy-checklist">
+        {tasks.map((t, i) => (
+          <li
+            key={`${t.raw}-${i}`}
+            className={`percy-check${t.done ? " is-done" : ""}`}
+          >
+            <input type="checkbox" checked={t.done} disabled readOnly />
+            <span className="percy-check-text">
+              {t.text || "(untitled)"}
+              {(t.date || t.goal) && (
+                <span className="percy-check-meta">
+                  {t.date && <span className="percy-check-date">{t.date}</span>}
+                  {t.goal && <span className="percy-check-goal">{t.goal}</span>}
+                </span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

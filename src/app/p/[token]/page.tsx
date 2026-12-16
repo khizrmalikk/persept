@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { Markdown } from "./Markdown";
 import { PerseptMark } from "@/components/ui/logo";
+import { Markdown } from "@/components/ui/Markdown";
 import {
   getProposalByToken,
   PUBLIC_STATUSES,
