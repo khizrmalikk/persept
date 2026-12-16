@@ -1,5 +1,5 @@
 import { Markdown } from "@/components/ui/Markdown";
-import { todayInDubai } from "@/lib/percy/dates";
+import { shortDate, todayInDubai } from "@/lib/percy/dates";
 import { getFile, getTree, percyConfigured } from "@/lib/percy/github";
 import {
   findSection,
@@ -8,6 +8,7 @@ import {
   sectionTasks,
   type Task,
 } from "@/lib/percy/parse";
+import { Empty, NotConnected } from "./_components/States";
 
 export const dynamic = "force-dynamic";
 
@@ -79,7 +80,7 @@ export default async function TodayPage() {
           <h2>Brief</h2>
           {briefDate && (
             <span className="percy-badge">
-              {briefIsToday ? "this morning" : fmtDate(briefDate)}
+              {briefIsToday ? "this morning" : shortDate(briefDate)}
             </span>
           )}
         </div>
@@ -120,7 +121,7 @@ export default async function TodayPage() {
         <div className="percy-card-head">
           <h2>Diary</h2>
           {diaryDate && (
-            <span className="percy-badge">{fmtDate(diaryDate)}</span>
+            <span className="percy-badge">{shortDate(diaryDate)}</span>
           )}
         </div>
         {diaryMd ? (
@@ -166,46 +167,4 @@ function Checklist({ title, tasks }: { title?: string; tasks: Task[] }) {
       </ul>
     </div>
   );
-}
-
-function Empty({ line }: { line: string }) {
-  return <p className="percy-empty">{line}</p>;
-}
-
-function NotConnected({ what }: { what: string }) {
-  return (
-    <div className="percy-page">
-      <section className="percy-card">
-        <div className="percy-card-head">
-          <h2>Not connected</h2>
-        </div>
-        <p className="percy-empty">
-          {what} will appear here once the portal is connected to Percy’s repo.
-          Set PERCY_GITHUB_TOKEN (and PERCY_REPO) to switch it on.
-        </p>
-      </section>
-    </div>
-  );
-}
-
-// "2026-12-16" → "16 Dec" for a compact badge.
-function fmtDate(iso: string): string {
-  const [, m, d] = iso.split("-");
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  const mi = Number(m) - 1;
-  if (mi < 0 || mi > 11) return iso;
-  return `${Number(d)} ${months[mi]}`;
 }

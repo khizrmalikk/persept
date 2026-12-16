@@ -14,6 +14,31 @@ export function todayInDubai(at: Date = new Date()): string {
   }).format(at);
 }
 
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+// "2026-12-16" → "16 Dec" for compact badges. Returns the input unchanged if it is
+// not a YYYY-MM-DD string.
+export function shortDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const mi = Number(m[2]) - 1;
+  if (mi < 0 || mi > 11) return iso;
+  return `${Number(m[3])} ${MONTHS[mi]}`;
+}
+
 // "3 minutes ago" / "2 hours ago" / "yesterday" style, for "Updated N ago". Falls
 // back to a Dubai date string for anything older than a week or unparseable.
 export function timeAgo(iso: string, now: Date = new Date()): string {

@@ -104,6 +104,27 @@ export function parseTasks(md: string | null | undefined): ParsedTasks {
   return result;
 }
 
+// Split a `---` YAML-ish front matter block off the top of a file (Percy's
+// SKILL.md files: `name` and `description`, then the steps as the body). Only
+// simple `key: value` lines are read — enough for name/description — and the rest
+// is returned verbatim as `body`. Never throws.
+export function parseFrontmatter(md: string | null | undefined): {
+  data: Record<string, string>;
+  body: string;
+} {
+  const data: Record<string, string> = {};
+  if (!md) return { data, body: "" };
+  const text = md.replace(/\r\n/g, "\n");
+  const m = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+  if (!m) return { data, body: text };
+  for (const line of m[1].split("\n")) {
+    const kv = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line.trim());
+    if (kv)
+      data[kv[1].toLowerCase()] = kv[2].replace(/^["']|["']$/g, "").trim();
+  }
+  return { data, body: text.slice(m[0].length) };
+}
+
 // Find a section by heading, case-insensitive and trim-tolerant (Percy may write
 // "Needle Movers" or "needle movers"). Returns null if absent.
 export function findSection(

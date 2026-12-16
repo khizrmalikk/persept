@@ -377,4 +377,249 @@
   .percy-header {
     padding: var(--space-3) var(--space-4);
   }
+  .percy-spaces-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* week badges */
+.percy-badge-agreed {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.percy-badge-proposed {
+  color: var(--ink-soft);
+}
+
+/* spaces grid */
+.percy-spaces-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-4);
+}
+.percy-space-card {
+  display: block;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--paper) 100%, var(--ink) 1.5%);
+  text-decoration: none;
+  color: var(--ink);
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+.percy-space-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  transform: translateY(-2px);
+}
+.percy-space-card h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.percy-space-meta {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.percy-space-blurb {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+/* breadcrumbs */
+.percy-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.percy-crumbs a {
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+.percy-crumbs a:hover {
+  color: var(--accent);
+}
+.percy-crumb-sep {
+  color: var(--ink-faint);
+  margin-right: 6px;
+}
+.percy-crumb-current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* file listing */
+.percy-filelist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.percy-fileitem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line-faint);
+}
+.percy-fileitem:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.percy-file-icon {
+  width: 14px;
+  color: var(--ink-faint);
+  text-align: center;
+}
+.percy-file-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+}
+.percy-file-frame {
+  width: 100%;
+  min-height: 70vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #fff;
+}
+.percy-file-pre {
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* diary */
+.percy-diary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.percy-diary-date {
+  margin: 0 0 var(--space-2);
+  font-size: 15px;
+  font-weight: 800;
+}
+.percy-diary-entry {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line-faint);
+}
+.percy-diary-entry:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+/* commits */
+.percy-commits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.percy-commit {
+  border-bottom: 1px solid var(--line-faint);
+  padding-bottom: var(--space-3);
+}
+.percy-commit:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.percy-commit-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.percy-commit-msg {
+  font-weight: 600;
+}
+.percy-commit-time {
+  color: var(--ink-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.percy-commit-files {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
+}
+
+/* percy page */
+.percy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.percy-links .percy-btn {
+  text-decoration: none;
+}
+.percy-skills {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.percy-skill {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+.percy-skill summary {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.percy-skill-name {
+  font-weight: 700;
+}
+.percy-skill-desc {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.percy-skill[open] summary {
+  margin-bottom: var(--space-3);
+}
+.percy-jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.percy-job {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-faint);
+}
+.percy-job:last-child {
+  border-bottom: none;
+}
+.percy-job-name {
+  font-weight: 600;
+}
+.percy-job-meta {
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-family: var(--font-geist-mono, ui-monospace, monospace);
 }

@@ -129,6 +129,75 @@ export async function listCommits(limit = 20): Promise<Commit[]> {
   }
 }
 
+// Most recent commit date (ISO) that touched a path (file or folder). One cheap
+// call — the per-path commit list, newest first, limited to one. Null if none.
+export async function latestCommitDate(path: string): Promise<string | null> {
+  const cfg = config();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(
+      `${API}/repos/${cfg.repo}/commits?sha=${encodeURIComponent(cfg.branch)}&path=${encodeURIComponent(path)}&per_page=1`,
+      { headers: headers(cfg.token, "application/vnd.github+json"), ...cache },
+    );
+    if (!res.ok) return null;
+    const list = (await res.json()) as Array<{
+      commit?: { author?: { date?: string } };
+    }>;
+    return list[0]?.commit?.author?.date ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// Raw bytes of a file, for the /dashboard/file route (images, HTML exports). The
+// content type is inferred from the extension — GitHub's raw media type returns
+// the bytes but not always a useful Content-Type. Null on 404 / error.
+export async function getRawBlob(
+  path: string,
+): Promise<{ bytes: ArrayBuffer; contentType: string } | null> {
+  const cfg = config();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(
+      `${API}/repos/${cfg.repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(cfg.branch)}`,
+      {
+        headers: headers(cfg.token, "application/vnd.github.raw+json"),
+        ...cache,
+      },
+    );
+    if (!res.ok) return null;
+    return {
+      bytes: await res.arrayBuffer(),
+      contentType: contentTypeFor(path),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const CONTENT_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  html: "text/html; charset=utf-8",
+  htm: "text/html; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  json: "application/json; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  md: "text/plain; charset=utf-8",
+  pdf: "application/pdf",
+};
+
+function contentTypeFor(path: string): string {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  return CONTENT_TYPES[ext] ?? "application/octet-stream";
+}
+
 async function commitDetail(cfg: Cfg, sha: string): Promise<Commit | null> {
   try {
     const res = await fetch(`${API}/repos/${cfg.repo}/commits/${sha}`, {
