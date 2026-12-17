@@ -2,20 +2,14 @@
 
 import { useEffect, useId, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Persona } from "@/app/dashboard/_components/Persona";
 import { PerseptMark } from "@/components/ui/logo";
-import {
-  requestPasswordReset,
-  signInWithPassword,
-} from "@/lib/workforce/auth-actions";
+import { requestPasswordReset, signInWithPassword } from "@/lib/auth-actions";
 
-// Public sign-in — dark v12 (see LOGIN.md). A live clock, the "wake the team"
-// avatar button and email + password posted straight to the existing server
-// actions. Auth logic lives in those actions; this view is presentation + the
-// cosmetic signing-in animation (useFormStatus.pending drives it; the action's
-// redirect to /dashboard ends it, where the OS plays its own boot screen).
+// Public sign-in — dark v12 (see LOGIN.md). A live clock, the Persept mark and
+// email + password posted straight to the server actions. Auth logic lives in
+// those actions; this view is presentation + the cosmetic signing-in animation
+// (useFormStatus.pending drives it; the action redirects to /dashboard on success).
 
-const TEAM = ["percy", "scout", "hunter", "scribe", "muse", "fixer"] as const;
 const DAYS = [
   "sunday",
   "monday",
@@ -39,7 +33,6 @@ const MONTHS = [
   "november",
   "december",
 ];
-const LIT_MS = 170;
 
 // error flag → LOGIN.md message. denied/invalid share the same copy so an
 // off-list address is never revealed.
@@ -94,42 +87,16 @@ const Arrow = () => (
 );
 
 // The sign-in button + caption. Lives inside the <form>, so useFormStatus() here
-// reports that form's pending state and drives the avatar-lighting sequence.
-function WakeButton({
-  hasError,
-  reduced,
-}: {
-  hasError: boolean;
-  reduced: boolean;
-}) {
+// reports that form's pending state and drives the signing-in state.
+function WakeButton({ hasError }: { hasError: boolean }) {
   const { pending } = useFormStatus();
-  const [lit, setLit] = useState(0);
 
-  // While the request is in flight, light the next avatar every 170ms. The
-  // action redirects on success, which unmounts this view and ends the loop; if
-  // it comes back with ?error, `pending` drops and we reset.
-  useEffect(() => {
-    if (!pending) {
-      setLit(0);
-      return;
-    }
-    if (reduced) {
-      setLit(6);
-      return;
-    }
-    setLit(1);
-    const id = setInterval(() => {
-      setLit((n) => (n >= 6 ? 6 : n + 1));
-    }, LIT_MS);
-    return () => clearInterval(id);
-  }, [pending, reduced]);
-
-  const label = pending ? `${lit} of 6 in` : hasError ? "try again" : "sign in";
+  const label = pending ? "signing in" : hasError ? "try again" : "sign in";
   const caption = pending
-    ? TEAM.slice(0, lit).join(" · ")
+    ? "one moment…"
     : hasError
       ? (ERROR_MESSAGE.invalid ?? "")
-      : "your team clocks in when you do";
+      : "owner access only";
 
   return (
     <>
@@ -138,24 +105,8 @@ function WakeButton({
         className={`login-wake${hasError ? " is-error" : ""}`}
         disabled={pending}
       >
-        <span className="login-team">
-          {TEAM.map((k, i) => {
-            const isLit = pending && i < lit;
-            return (
-              <span
-                key={k}
-                className={`login-ava${isLit ? " is-lit" : ""}`}
-                style={{ transitionDelay: isLit ? "0ms" : `${i * 45}ms` }}
-              >
-                <Persona
-                  agent={k}
-                  size={34}
-                  status={isLit ? "working" : "idle"}
-                  working={isLit}
-                />
-              </span>
-            );
-          })}
+        <span className="login-mark">
+          <PerseptMark size={28} />
         </span>
         <span className="login-wake-label">{label}</span>
         <span className="login-wake-arrow">
@@ -232,7 +183,7 @@ function SignInForm({
       <button type="button" className="login-forgot" onClick={onForgot}>
         forgot password?
       </button>
-      <WakeButton hasError={hasError} reduced={reduced} />
+      <WakeButton hasError={hasError} />
     </form>
   );
 }
@@ -293,12 +244,10 @@ function ResetSent({ email }: { email: string }) {
 }
 
 export function LoginView({
-  working,
   error,
   next,
   sentTo,
 }: {
-  working: number;
   error: string | null;
   next: string;
   sentTo: string | null;
@@ -325,10 +274,6 @@ export function LoginView({
       <main className="login-main">
         <div className="login-date">{dateStr}</div>
         <div className="login-clock">{clock}</div>
-        <div className="login-status">
-          <span className="login-status-dot" />
-          {working} of 6 agents working
-        </div>
 
         <div className="login-block">
           {sentTo !== null ? (

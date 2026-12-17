@@ -149,7 +149,11 @@ async function socialCard(path, W, H, { markH, fs, tagFs, tagline }) {
 
   const layers = [
     { input: mark, left: x0, top: rowY - Math.round(markH / 2) },
-    { input: word, left: x0 + markW + gap, top: rowY - Math.round(wm.height / 2) },
+    {
+      input: word,
+      left: x0 + markW + gap,
+      top: rowY - Math.round(wm.height / 2),
+    },
   ];
 
   if (tagline) {
@@ -200,7 +204,10 @@ async function main() {
 
   // square avatars — profile pictures / company logos
   for (const s of [1024, 512, 400, 240]) {
-    await writePng(out("avatar", `persept-avatar-dark-${s}.png`), tileSvg(s, INK, CREAM));
+    await writePng(
+      out("avatar", `persept-avatar-dark-${s}.png`),
+      tileSvg(s, INK, CREAM),
+    );
     await writePng(
       out("avatar", `persept-avatar-light-${s}.png`),
       tileSvg(s, CREAM, INK),
@@ -208,8 +215,14 @@ async function main() {
   }
 
   // transparent marks — overlay on any surface
-  await writePng(out("transparent", "persept-mark-color-dark-1024.png"), markSvg(CREAM));
-  await writePng(out("transparent", "persept-mark-color-light-1024.png"), markSvg(INK));
+  await writePng(
+    out("transparent", "persept-mark-color-dark-1024.png"),
+    markSvg(CREAM),
+  );
+  await writePng(
+    out("transparent", "persept-mark-color-light-1024.png"),
+    markSvg(INK),
+  );
   await writePng(
     out("transparent", "persept-mark-cream-1024.png"),
     markSvg(CREAM),
@@ -237,9 +250,10 @@ async function main() {
   // favicon
   await writeSvg(out("favicon", "favicon.svg"), faviconSvg);
   await writePng(out("favicon", "favicon-32.png"), faviconSvg);
-  await sharp(Buffer.from(faviconSvg)).resize(16, 16).png().toFile(
-    out("favicon", "favicon-16.png"),
-  );
+  await sharp(Buffer.from(faviconSvg))
+    .resize(16, 16)
+    .png()
+    .toFile(out("favicon", "favicon-16.png"));
 
   // app icon (rounded dark tile, iOS-style corner)
   await writePng(
@@ -252,16 +266,26 @@ async function main() {
   );
 
   // social cards
-  await socialCard(out("social", "persept-linkedin-company-1128x191.png"), 1128, 191, {
-    markH: 84,
-    fs: 78,
-    tagline: null,
-  });
+  await socialCard(
+    out("social", "persept-linkedin-company-1128x191.png"),
+    1128,
+    191,
+    {
+      markH: 84,
+      fs: 78,
+      tagline: null,
+    },
+  );
   await socialCard(
     out("social", "persept-linkedin-personal-1584x396.png"),
     1584,
     396,
-    { markH: 150, fs: 140, tagFs: 40, tagline: "AI workforce for small businesses" },
+    {
+      markH: 150,
+      fs: 140,
+      tagFs: 40,
+      tagline: "AI workforce for small businesses",
+    },
   );
   await socialCard(out("social", "persept-og-1200x630.png"), 1200, 630, {
     markH: 190,
